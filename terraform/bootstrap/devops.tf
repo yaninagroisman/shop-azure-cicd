@@ -95,3 +95,63 @@ resource "azuredevops_check_branch_control" "main_only" {
   ignore_unknown_protection_status = false
   timeout                          = 1440
 }
+
+# Inputs of the dev stack for the Terraform pipeline (.azure-pipelines/
+# terraform.yml) ~ SSM Parameter Store. Values are JSON for list variables.
+# The e-mail addresses and the IP allow-list are secrets: Azure DevOps masks
+# them in logs, and a pipeline must map them explicitly to read them.
+# allow_access = false: the first run asks once to permit the pipeline, so
+# other pipelines (application CI) never see these values.
+resource "azuredevops_variable_group" "tf_dev" {
+  project_id   = azuredevops_project.this.id
+  name         = "tf-dev"
+  description  = "Inputs of terraform/environments/dev for the Terraform pipeline. Managed by the bootstrap Terraform."
+  allow_access = false
+
+  variable {
+    name  = "tfStateResourceGroup"
+    value = azurerm_resource_group.bootstrap.name
+  }
+  variable {
+    name  = "tfStateStorageAccount"
+    value = azurerm_storage_account.tfstate.name
+  }
+  variable {
+    name  = "tfStateContainer"
+    value = azurerm_storage_container.tfstate.name
+  }
+  variable {
+    name  = "tfSubscriptionId"
+    value = data.azurerm_subscription.current.subscription_id
+  }
+  variable {
+    name  = "tfOwner"
+    value = var.owner
+  }
+  variable {
+    name  = "tfRepositoryUrl"
+    value = var.repository_url
+  }
+  variable {
+    name  = "tfGitopsRepoUrl"
+    value = var.dev_gitops_repo_url
+  }
+  variable {
+    name = "tfClusterAdminObjectIds"
+    value = jsonencode(
+      length(var.dev_cluster_admin_object_ids) > 0
+      ? var.dev_cluster_admin_object_ids
+      : [data.azurerm_client_config.current.object_id]
+    )
+  }
+  variable {
+    name         = "tfApiServerAuthorizedIpRanges"
+    secret_value = jsonencode(var.dev_api_server_authorized_ip_ranges)
+    is_secret    = true
+  }
+  variable {
+    name         = "tfAlertEmails"
+    secret_value = jsonencode(length(var.dev_alert_emails) > 0 ? var.dev_alert_emails : var.budget_contact_emails)
+    is_secret    = true
+  }
+}

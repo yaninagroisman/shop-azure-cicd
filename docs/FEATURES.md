@@ -41,6 +41,7 @@ Statuses here mirror [ROADMAP.md](ROADMAP.md). "Verified" means it was checked o
 | Dev environment: AKS, ACR, Key Vault, workload identities, monitoring, public IP, Argo CD | `terraform/environments/dev/` | applied once 2026-11-28 (57/58); blocked by the 4 vCPU quota |
 | GitOps: cert-manager, Strimzi Kafka, Kyverno, Gateway + Let's Encrypt, MongoDB, the shop, NetworkPolicies, image verification | `gitops-shop` | static checks only |
 | CI/CD: lint, tests, Trivy, push, Cosign signing, GitOps tag bump | `.azure-pipelines/ci.yml` | not yet run |
+| Terraform pipeline: checks + plan on PRs, approved apply on main | `.azure-pipelines/terraform.yml` | not yet run |
 
 ## Partially implemented
 
@@ -59,4 +60,4 @@ Phase 4–6 items in the roadmap, in particular:
 - A gamification engine with achievements, rewards and secret products.
 - White-label configuration and a standard currency mode.
 - A labelled demo checkout and a payment interface.
-- Terraform plan/apply pipelines, rate limiting, Azure Policy.
+- Rate limiting, Azure Policy.

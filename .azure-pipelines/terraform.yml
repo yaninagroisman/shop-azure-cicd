@@ -1,0 +1,236 @@
+# Terraform for the dev environment (terraform/environments/dev).
+#
+#   pull request -> fmt, validate, tflint, Checkov, plan (read-only identity);
+#                   nothing is changed
+#   main         -> the same, the plan is saved; after a manual approval in
+#                   the Azure DevOps environment "dev", exactly that plan is
+#                   applied with the tf-apply identity. No changes: no apply.
+#
+# ~ CodePipeline with a manual approval between "plan" and "apply" stages.
+# The bootstrap stack is never run by a pipeline (AD-31a): it holds the
+# pipelines' own permissions and approvals. Its files are only linted here.
+#
+# Azure access: workload identity federation, no secrets.
+#   sc-azure-tf-plan  -> Reader, Key Vault Reader, state lock (any branch)
+#   sc-azure-tf-apply -> Contributor + limited role assignment (main only,
+#                        its own approval check)
+# Providers and the backend refresh their ID token from Azure DevOps during a
+# long apply (ARM_OIDC_AZURE_SERVICE_CONNECTION_ID + ARM_OIDC_REQUEST_TOKEN);
+# the root Application script re-signs the Azure CLI the same way.
+#
+# Inputs: variable group "tf-dev", created by the bootstrap Terraform
+# (values of the git-ignored dev terraform.tfvars; e-mail and IP are secret).
+#
+# One-time setup (manual):
+#  1. Bootstrap applied with the dev_* variables (creates the variable group).
+#  2. Azure DevOps -> Pipelines -> New pipeline -> GitHub -> this repository ->
+#     "Existing Azure Pipelines YAML file" -> /.azure-pipelines/terraform.yml.
+#  3. First run: permit the pipeline to use the variable group, the two
+#     service connections and the environment "dev" when Azure DevOps asks.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include:
+      - terraform/environments/dev
+      - terraform/modules
+      - terraform/.tflint.hcl
+      - .azure-pipelines/terraform.yml
+      - .azure-pipelines/templates/terraform-tools.yml
+
+pr:
+  branches:
+    include: [main]
+  paths:
+    include:
+      - terraform
+      - .azure-pipelines/terraform.yml
+      - .azure-pipelines/templates/terraform-tools.yml
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  - group: tf-dev
+  - name: isMain
+    value: ${{ eq(variables['Build.SourceBranch'], 'refs/heads/main') }}
+  # Tool versions are pinned; upgrade them in a pull request.
+  - name: terraformVersion
+    value: 1.17.2
+  - name: tflintVersion
+    value: v0.66.0
+  - name: tflintAzurermVersion # must match terraform/.tflint.hcl
+    value: 0.33.0
+  - name: checkovVersion
+    value: 3.4.11
+  - name: pythonVersion
+    value: "3.12"
+  - name: stackDir
+    value: terraform/environments/dev
+
+stages:
+  # ---------------------------------------------------------------------------
+  - stage: Validate
+    jobs:
+      - job: Static
+        displayName: fmt, validate, tflint, Checkov
+        steps:
+          - checkout: self
+          - template: templates/terraform-tools.yml
+            parameters:
+              terraformVersion: ${{ variables.terraformVersion }}
+
+          - script: terraform fmt -check -recursive -diff terraform
+            displayName: terraform fmt
+
+          - script: |
+              set -euo pipefail
+              for stack in terraform/environments/dev terraform/bootstrap; do
+                echo "== $stack"
+                terraform -chdir="$stack" init -backend=false -input=false -no-color > /dev/null
+                terraform -chdir="$stack" validate -no-color
+              done
+            displayName: terraform validate
+
+          - script: |
+              set -euo pipefail
+              tools="$(Agent.TempDirectory)/tflint"
+              plugins="$tools/plugins/github.com/terraform-linters/tflint-ruleset-azurerm/$(tflintAzurermVersion)"
+              mkdir -p "$plugins" && cd "$tools"
+              # Release files, not the GitHub API (no rate limit on hosted agents).
+              base="https://github.com/terraform-linters/tflint/releases/download/$(tflintVersion)"
+              curl -sSfLO "$base/tflint_linux_amd64.zip"
+              curl -sSfLO "$base/checksums.txt"
+              grep " tflint_linux_amd64.zip$" checksums.txt | sha256sum -c -
+              unzip -q -o tflint_linux_amd64.zip tflint
+              base="https://github.com/terraform-linters/tflint-ruleset-azurerm/releases/download/v$(tflintAzurermVersion)"
+              curl -sSfLo ruleset_checksums.txt "$base/checksums.txt"
+              curl -sSfLO "$base/tflint-ruleset-azurerm_linux_amd64.zip"
+              grep " tflint-ruleset-azurerm_linux_amd64.zip$" ruleset_checksums.txt | sha256sum -c -
+              unzip -q -o tflint-ruleset-azurerm_linux_amd64.zip -d "$plugins"
+              cd "$(Build.SourcesDirectory)/terraform"
+              export TFLINT_PLUGIN_DIR="$tools/plugins"
+              for stack in environments/dev bootstrap; do
+                echo "== $stack"
+                "$tools/tflint" --chdir="$stack" --config="$PWD/.tflint.hcl" --format compact
+              done
+            displayName: tflint
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(pythonVersion)
+          - script: |
+              set -euo pipefail
+              pip install --quiet "checkov==$(checkovVersion)"
+              # Accepted risks are skipped inline with their reason; any new
+              # finding fails the run. modules/monitoring/alerts.tf is reported
+              # as a parsing error (Checkov cannot read the provider's "for"
+              # argument): it does not fail the run.
+              checkov -d terraform --framework terraform --compact --quiet --skip-download
+            displayName: Checkov
+
+  # ---------------------------------------------------------------------------
+  - stage: Plan
+    dependsOn: Validate
+    jobs:
+      - job: Plan
+        displayName: terraform plan (read-only identity)
+        steps:
+          - checkout: self
+          - template: templates/terraform-tools.yml
+            parameters:
+              terraformVersion: ${{ variables.terraformVersion }}
+          - task: AzureCLI@2
+            name: plan
+            displayName: terraform plan
+            inputs:
+              azureSubscription: sc-azure-tf-plan
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: $(stackDir)
+              inlineScript: |
+                set -euo pipefail
+                export ARM_TENANT_ID="$AZURESUBSCRIPTION_TENANT_ID"
+                export ARM_CLIENT_ID="$AZURESUBSCRIPTION_CLIENT_ID"
+                export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
+                export ARM_USE_OIDC=true ARM_USE_AZUREAD=true
+                terraform init -input=false -no-color \
+                  -backend-config="resource_group_name=$(tfStateResourceGroup)" \
+                  -backend-config="storage_account_name=$(tfStateStorageAccount)" \
+                  -backend-config="container_name=$(tfStateContainer)" \
+                  -backend-config="key=dev.tfstate" \
+                  -backend-config="use_azuread_auth=true"
+                # Exit code 2 = changes, 0 = none.
+                rc=0
+                terraform plan -input=false -no-color -lock-timeout=5m \
+                  -detailed-exitcode -out=tfplan || rc=$?
+                case "$rc" in
+                  0) changes=false ;;
+                  2) changes=true ;;
+                  *) exit "$rc" ;;
+                esac
+                echo "Plan has changes: $changes"
+                echo "##vso[task.setvariable variable=hasChanges;isOutput=true]$changes"
+            env:
+              ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+              TF_IN_AUTOMATION: "true"
+              TF_VAR_subscription_id: $(tfSubscriptionId)
+              TF_VAR_owner: $(tfOwner)
+              TF_VAR_repository_url: $(tfRepositoryUrl)
+              TF_VAR_gitops_repo_url: $(tfGitopsRepoUrl)
+              TF_VAR_cluster_admin_object_ids: $(tfClusterAdminObjectIds)
+              TF_VAR_api_server_authorized_ip_ranges: $(tfApiServerAuthorizedIpRanges)
+              TF_VAR_alert_emails: $(tfAlertEmails)
+          # The saved plan is what the approver reviewed in the log above.
+          - publish: $(stackDir)/tfplan
+            artifact: tfplan
+            displayName: Save the plan
+            condition: and(succeeded(), eq(variables.isMain, true), eq(variables['plan.hasChanges'], 'true'))
+
+  # ---------------------------------------------------------------------------
+  - stage: Apply
+    dependsOn: Plan
+    condition: and(succeeded(), eq(variables.isMain, true), eq(dependencies.Plan.outputs['Plan.plan.hasChanges'], 'true'))
+    jobs:
+      - deployment: Apply
+        displayName: terraform apply (approved plan)
+        environment: dev # manual approval: review the plan log of the Plan stage
+        timeoutInMinutes: 90
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: tfplan
+                - template: templates/terraform-tools.yml
+                  parameters:
+                    terraformVersion: ${{ variables.terraformVersion }}
+                - task: AzureCLI@2
+                  displayName: terraform apply
+                  inputs:
+                    azureSubscription: sc-azure-tf-apply
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    workingDirectory: $(stackDir)
+                    inlineScript: |
+                      set -euo pipefail
+                      export ARM_TENANT_ID="$AZURESUBSCRIPTION_TENANT_ID"
+                      export ARM_CLIENT_ID="$AZURESUBSCRIPTION_CLIENT_ID"
+                      export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID"
+                      export ARM_USE_OIDC=true ARM_USE_AZUREAD=true
+                      terraform init -input=false -no-color \
+                        -backend-config="resource_group_name=$(tfStateResourceGroup)" \
+                        -backend-config="storage_account_name=$(tfStateStorageAccount)" \
+                        -backend-config="container_name=$(tfStateContainer)" \
+                        -backend-config="key=dev.tfstate" \
+                        -backend-config="use_azuread_auth=true"
+                      # A saved plan applies only to the state it was made
+                      # from: if anything changed since, Terraform refuses and
+                      # the next run plans again.
+                      terraform apply -input=false -no-color -lock-timeout=5m \
+                        "$(Pipeline.Workspace)/tfplan/tfplan"
+                  env:
+                    ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+                    TF_IN_AUTOMATION: "true"

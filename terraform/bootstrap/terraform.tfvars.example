@@ -10,6 +10,13 @@ approver_principal_name = "you@example.com" # your Azure DevOps sign-in
 
 budget_contact_emails = ["you@example.com"]
 
+# Inputs of the dev stack for the Terraform pipeline (variable group tf-dev).
+# Keep them equal to environments/dev/terraform.tfvars.
+dev_api_server_authorized_ip_ranges = ["203.0.113.10/32"] # your public IPv4: curl -4 https://ifconfig.me
+dev_gitops_repo_url                 = "https://github.com/<user>/<gitops-repo>"
+# dev_cluster_admin_object_ids = []   # default: the account applying this stack
+# dev_alert_emails             = []   # default: budget_contact_emails
+
 # Defaults you may override:
 # location      = "swedencentral"
 # project       = "shop"

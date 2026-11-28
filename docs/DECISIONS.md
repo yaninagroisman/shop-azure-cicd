@@ -116,6 +116,9 @@ Made by the owner, acting as cloud architect, in the design sessions of 2026-11-
 | AD-49 | **Direct push to `gitops-shop` main; image tag = first 12 characters of the git SHA** | Fully automatic CD for dev. Pull-request promotion between environments only on paper. |
 | AD-50 | **CI checks: Gitleaks, ruff, hadolint, pytest, Trivy (fails on fixable CRITICAL/HIGH)**; no SBOM or attestations | Pinned tool versions (`ruff.toml` pins ruff 0.17.6). |
 | AD-51 | **The CI identity gets Reader on `rg-shop-dev-swc`** | It discovers the ACR and Key Vault names, which change with every re-creation. Reader was added to the bootstrap ABAC allow-list. |
+| AD-53 | **Terraform pipeline for dev: plan on pull requests; on `main` plan → manual approval (environment `dev`) → apply of exactly the saved plan** (`.azure-pipelines/terraform.yml`) | Plan runs as `tf-plan` (read-only), apply as `tf-apply` (main only). No changes → no apply stage. Bootstrap stays local (AD-31a). Providers, backend and the root Application script refresh their ID token from Azure DevOps, so a long apply does not lose its credentials. |
+| AD-54 | **Pipeline inputs from an Azure DevOps variable group `tf-dev` created by the bootstrap Terraform** | The dev `terraform.tfvars` is git-ignored and the repository is public. E-mail and IP allow-list are secret variables (masked in logs); the group is not open to all pipelines. |
+| AD-55 | **Terraform checks before plan: `fmt -check`, `validate` (both stacks), tflint with the azurerm ruleset, Checkov** | Accepted Checkov findings are skipped inline with their reason, so any new finding fails the run. |
 
 ### Capacity finding (2026-11-28, open)
 
@@ -146,4 +149,3 @@ Two clusters in two regions were considered and rejected: the add-on overhead is
 |---|---|---|
 | — | Rate limiting at the Gateway | Not decided; nothing is implemented. |
 | — | Azure Policy for ARM resources (allowed locations, SKUs, tags) | Not decided; nothing is implemented. |
-| — | Terraform plan/apply pipelines | Service connections `sc-azure-tf-plan` / `sc-azure-tf-apply` and environment `dev` exist; the pipeline YAML is not written. Terraform is applied locally today. |

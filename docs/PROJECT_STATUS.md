@@ -40,6 +40,7 @@ Progress = completed tasks ÷ all tasks in the phase. Tasks that are written but
   - `environments/dev/` written and applied once (57/58 resources).
 - **GitOps repository `gitops-shop`:** Argo CD app of apps, cert-manager, Strimzi Kafka, Kyverno, Gateway + Let's Encrypt, MongoDB, the shop, NetworkPolicies, image signature verification.
 - **CI (P2-04 … P2-08):** `.azure-pipelines/ci.yml`: Gitleaks, ruff, hadolint, pytest, Trivy, push to ACR, Cosign signing, GitOps tag bump.
+- **Terraform pipeline:** `.azure-pipelines/terraform.yml`: fmt, validate, tflint, Checkov, plan on PRs; plan → approval → apply on main; inputs from the bootstrap-managed variable group `tf-dev`.
 - **Secret scan (P5-11):** Gitleaks over the full history, 0 findings.
 - **Documentation:** ARCHITECTURE, DECISIONS, DEPLOYMENT, SECURITY, TESTING, API, DATABASE and FEATURES updated for the backend and Azure.
 
@@ -49,7 +50,7 @@ Progress = completed tasks ÷ all tasks in the phase. Tasks that are written but
   - 2 × D2ads_v5 gives 3.8 allocatable vCPU; the AKS add-ons plus the stack request ~5.9.
   - Options: fit into 4 vCPU (lighter Gateway, less monitoring, self-managed KEDA), or Pay-As-You-Go with an 8 vCPU quota.
   - Details: [DECISIONS.md](DECISIONS.md), "Capacity finding".
-- **Open questions:** rate limiting, Azure Policy, Terraform plan/apply pipelines.
+- **Open questions:** rate limiting, Azure Policy.
 - **D-014** (catalog source for the backend) is deferred to the admin panel (P4-03).
 - **P1-19** atomic checkout needs an API contract change.
 
@@ -59,7 +60,7 @@ Progress = completed tasks ÷ all tasks in the phase. Tasks that are written but
 2. **One-time Azure DevOps setup** (GitHub App, deploy key) and the first CI run on `main` (P2-04 … P2-08).
 3. **Check the deployment** with the list in [DEPLOYMENT.md](DEPLOYMENT.md) §2.6; record the evidence in ROADMAP.
 4. **Run the local stack end to end** (`docker compose up`, one purchase) to close P1-05 … P1-15.
-5. Terraform plan/apply pipelines; HSTS; a consumer-lag alert.
+5. Set up and run the Terraform pipeline (DEPLOYMENT.md §2.4a); HSTS; a consumer-lag alert.
 
 ## Change log of this file
 
