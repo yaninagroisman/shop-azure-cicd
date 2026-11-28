@@ -1,0 +1,18 @@
+# Installs a pinned Terraform (checksum verified) on a Microsoft-hosted agent.
+parameters:
+  - name: terraformVersion
+    type: string
+
+steps:
+  - script: |
+      set -euo pipefail
+      v="${{ parameters.terraformVersion }}"
+      dir="$(Agent.TempDirectory)/terraform"
+      mkdir -p "$dir" && cd "$dir"
+      base="https://releases.hashicorp.com/terraform/${v}"
+      curl -sSfLO "${base}/terraform_${v}_linux_amd64.zip"
+      curl -sSfLO "${base}/terraform_${v}_SHA256SUMS"
+      grep " terraform_${v}_linux_amd64.zip$" "terraform_${v}_SHA256SUMS" | sha256sum -c -
+      unzip -q -o "terraform_${v}_linux_amd64.zip" terraform
+      echo "##vso[task.prependpath]$dir"
+    displayName: Install Terraform ${{ parameters.terraformVersion }}

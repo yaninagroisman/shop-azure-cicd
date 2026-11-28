@@ -10,6 +10,7 @@ before the main stack and must survive its `terraform destroy`:
 | `id-shop-tf-plan`, `id-shop-tf-apply`, `id-shop-ci` | Managed identities for Azure Pipelines, federated with the service connections (no secrets) |
 | Role assignments | `tf-plan`: Reader + Key Vault Reader (key metadata, no secret values) + state. `tf-apply`: Contributor + RBAC Administrator limited by an ABAC condition to an allow-list of roles + state. `ci`: nothing yet (the main stack grants AcrPush) |
 | Azure DevOps project `shop` | Pipelines only; WIF service connections `sc-azure-*`; environment `dev` with approval; `tf-apply` connection: approval + main branch only; `ci` connection: main branch only |
+| Variable group `tf-dev` | Inputs of the dev stack for the Terraform pipeline: state location, subscription, owner, GitOps URL, cluster admins (JSON), and as **secrets** the API server IP allow-list and the alert e-mails. Not open to all pipelines: the Terraform pipeline asks for permission on its first run. Set through the `dev_*` variables; keep them equal to `environments/dev/terraform.tfvars` |
 | Budget | Subscription-wide, monthly; email at 25/50/80 % actual and 100 % forecast |
 | Resource providers | Registered explicitly (`resource_providers_to_register`) |
 

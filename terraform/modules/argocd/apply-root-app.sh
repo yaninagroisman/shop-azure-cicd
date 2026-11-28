@@ -16,6 +16,29 @@ cd "$workdir"
 
 aks=(--subscription "$SUBSCRIPTION_ID" --resource-group "$RESOURCE_GROUP" --name "$CLUSTER_NAME")
 
+# In Azure Pipelines (AzureCLI@2) the CLI session is signed in with a
+# federated token that can expire during a long apply. When the pipeline
+# provides the ID token endpoint (ARM_OIDC_* as for the providers), sign in
+# again with a fresh token before each attempt. Locally nothing happens.
+refresh_az_login() {
+  if [ -z "${ARM_OIDC_REQUEST_TOKEN:-}" ] || [ -z "${SYSTEM_OIDCREQUESTURI:-}" ] \
+    || [ -z "${ARM_OIDC_AZURE_SERVICE_CONNECTION_ID:-}" ]; then
+    return 0
+  fi
+  local id_token
+  id_token="$(curl -sSf -X POST \
+    -H "Content-Type: application/json" \
+    -H @<(printf 'Authorization: Bearer %s\n' "$ARM_OIDC_REQUEST_TOKEN") \
+    "${SYSTEM_OIDCREQUESTURI}?api-version=7.1&serviceConnectionId=${ARM_OIDC_AZURE_SERVICE_CONNECTION_ID}" \
+    | jq -r '.oidcToken // empty')" || id_token=""
+  if [ -z "$id_token" ]; then
+    echo "Could not get a fresh ID token from Azure DevOps; using the current CLI session." >&2
+    return 0
+  fi
+  az login --service-principal --username "$ARM_CLIENT_ID" --tenant "$ARM_TENANT_ID" \
+    --federated-token "$id_token" --allow-no-subscriptions --output none
+}
+
 # Prints the final result JSON of one run, or nothing if it never finished.
 run_once() {
   local started command_id result state
@@ -46,6 +69,7 @@ run_once() {
 }
 
 for attempt in 1 2 3 4 5 6 7 8; do
+  refresh_az_login
   result="$(run_once)"
   result="${result:-"{}"}"
 

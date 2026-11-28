@@ -31,7 +31,9 @@ shop-azure-cicd/
 │   └── Dockerfile          python:3.12 slim, Gunicorn, non-root UID 10001
 ├── compose.yaml            local full stack: mongodb, kafka, kafka-init, api, consumer, client: Implemented
 ├── ruff.toml               lint rules (ruff 0.17.6 pinned)
-├── .azure-pipelines/ci.yml CI: lint, tests, image build, Trivy, push, Cosign signing, GitOps tag bump: Written, not yet run
+├── .azure-pipelines/
+│   ├── ci.yml              CI: lint, tests, image build, Trivy, push, Cosign signing, GitOps tag bump: Written, not yet run
+│   └── terraform.yml       Terraform for dev: checks + plan on PRs; plan → approval → apply on main: Written, not yet run
 ├── terraform/
 │   ├── bootstrap/          remote state, pipeline identities, Azure DevOps project, budget: Applied 2026-11-27
 │   ├── environments/dev/   the whole dev environment (one apply / one destroy): Written, applied once (see §5.6)
@@ -198,7 +200,7 @@ flowchart TB
     WL -->|CSI + workload identity| KV
     PIP --> WL
     AKS --> MON
-    TF[terraform apply<br/>owner's laptop] --> Dev
+    TF[terraform apply<br/>owner's laptop or<br/>.azure-pipelines/terraform.yml] --> Dev
     TF --> ST
 ```
 

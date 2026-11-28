@@ -137,3 +137,40 @@ variable "assignable_role_names" {
     error_message = "Privileged roles must never be assignable by the pipeline: that would allow privilege escalation."
   }
 }
+
+# --- Inputs of the dev stack for the Terraform pipeline ----------------------
+# The pipeline cannot read the git-ignored terraform.tfvars of the dev stack.
+# These values reach it through the Azure DevOps variable group "tf-dev"
+# (devops.tf); keep them equal to environments/dev/terraform.tfvars.
+
+variable "dev_api_server_authorized_ip_ranges" {
+  description = "IPv4 CIDRs allowed to reach the dev cluster's API server (your public IP as /32). Secret in the variable group."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.dev_api_server_authorized_ip_ranges) > 0 && alltrue([for c in var.dev_api_server_authorized_ip_ranges : can(cidrhost(c, 0)) && !strcontains(c, ":")])
+    error_message = "Provide at least one IPv4 CIDR such as 203.0.113.10/32 (AKS accepts IPv4 only)."
+  }
+}
+
+variable "dev_cluster_admin_object_ids" {
+  description = "Entra object IDs that become dev cluster admins. Empty: the account that applies this bootstrap."
+  type        = list(string)
+  default     = []
+}
+
+variable "dev_alert_emails" {
+  description = "Who receives the dev monitoring alerts. Empty: budget_contact_emails. Secret in the variable group."
+  type        = list(string)
+  default     = []
+}
+
+variable "dev_gitops_repo_url" {
+  description = "GitOps repository of the dev environment (public HTTPS URL)."
+  type        = string
+
+  validation {
+    condition     = startswith(var.dev_gitops_repo_url, "https://")
+    error_message = "Use the public HTTPS URL of the GitOps repository."
+  }
+}
