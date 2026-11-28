@@ -43,3 +43,8 @@ output "azure_devops_project_url" {
   description = "Azure DevOps project."
   value       = "${trimsuffix(var.azure_devops_org_url, "/")}/${azuredevops_project.this.name}"
 }
+
+output "terraform_variable_group_name" {
+  description = "Azure DevOps variable group with the dev stack inputs for the Terraform pipeline."
+  value       = azuredevops_variable_group.tf_dev.name
+}

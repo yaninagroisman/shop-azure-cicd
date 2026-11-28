@@ -56,7 +56,7 @@ The interaction tests open their page with `bypass_csp=True`, because Playwright
 | Dockerfile lint | `hadolint api/Dockerfile client/Dockerfile` | yes |
 | Secret scan | `gitleaks` over the change (full history scanned 2026-11-28: 0 findings) | yes |
 | Image vulnerabilities | Trivy, fails on fixable CRITICAL/HIGH | yes |
-| Terraform | `terraform fmt -check`, `terraform validate` in both stacks | not yet (no Terraform pipeline) |
+| Terraform | `terraform fmt -check`, `terraform validate` (both stacks), tflint (azurerm ruleset), Checkov: 0 failed, 30 skipped with reasons (2026-11-28) | yes, `.azure-pipelines/terraform.yml` |
 | GitOps manifests | `kustomize build`, kubeconform (Kubernetes 1.33 + CRD schemas of Strimzi, Kyverno, cert-manager, Gateway API, CSI, KEDA, Cilium), `helm lint apps/` | not yet (run by hand on 2026-11-28) |
 
 ## CI

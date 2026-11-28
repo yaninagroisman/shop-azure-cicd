@@ -121,6 +121,17 @@ These steps cannot be done by Terraform; they are also listed in the header of `
    - Pipeline variable `gitopsDeployKeyPublic` = contents of the `.pub`.
    - Delete both local files.
 
+### 2.4a Terraform pipeline (optional, instead of applying dev locally)
+
+`.azure-pipelines/terraform.yml`: on pull requests it runs `fmt`, `validate`, tflint, Checkov and `terraform plan`; on `main` it saves the plan, waits for your approval in the Azure DevOps environment `dev`, then applies exactly that plan.
+
+1. Add the `dev_*` values to `terraform/bootstrap/terraform.tfvars` (IP allow-list, GitOps URL; optional admins and e-mails) and apply the bootstrap. It creates the variable group `tf-dev`.
+2. Azure DevOps → Pipelines → New pipeline → GitHub → this repository → *Existing Azure Pipelines YAML file* → `/.azure-pipelines/terraform.yml`.
+3. On the first run, permit the pipeline to use the variable group, the service connections `sc-azure-tf-plan` / `sc-azure-tf-apply` and the environment `dev`.
+4. On `main`, read the plan in the log of the Plan stage, then approve. The `tf-apply` connection has its own approval check, so a run asks twice.
+
+When your IP changes, update it in both tfvars files and apply the bootstrap so the variable group follows. The saved plan artifact contains the input values (including the e-mail addresses); it is visible only to members of the private Azure DevOps project.
+
 ### 2.5 First release
 
 Merge to `main` (or re-run the pipeline on `main`). The pipeline:
